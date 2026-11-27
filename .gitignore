@@ -9,7 +9,10 @@ __pycache__/
 # data rebuilt by the pipeline (raw downloads, processed tables, app files)
 data/raw/
 data/processed/
-data/app/
+data/app/*
+
+# except the ready-made map files for Milan, so the app runs straight from a clone
+!data/app/milan/
 
 # secrets (Google Maps key, if used)
 .env
