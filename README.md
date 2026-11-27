@@ -5,6 +5,42 @@
 
 ---
 
+## Screenshot
+
+![The app: the example route from the Duomo to the far side of Parco Sempione](docs/figures/milan/app_screenshot.png)
+
+The example route from the Duomo to the far side of Parco Sempione, with the detour slider at its default (λ = 3). Blue: the safer route around the park (3.1 km, 37 min, average score 89). Grey: the shortest route through the park (2.3 km, 28 min, average score 63, lowest stretch 11). The purple dashes mark the lowest-scored stretch of the selected route; the hexagons are the night-safety layer (red = less safe, light green = safer), and the card on the right is what hovering an area shows.
+
+---
+
+## Quick Start: the Map for Milan
+
+Install once, then open the map.
+
+### 1. Install
+
+**Requirements:** Python 3.12, conda, an internet connection (map tiles; OpenStreetMap downloads when rebuilding).
+
+Python 3.12 is required, not just recommended: on Python 3.14.1 `networkx` cannot be imported at all, and other versions install other package versions. `requirements.txt` pins the exact versions the tests were run with.
+
+```bash
+conda create -n swe-proj -c conda-forge --override-channels python=3.12 -y
+conda activate swe-proj
+pip install -r requirements.txt
+```
+
+### 2. Open the map
+
+The Milan map files are included, so nothing has to be downloaded or computed:
+
+```bash
+python main_app.py
+```
+
+Open **http://127.0.0.1:8050**. If port 8050 is taken (it is also the default of Plotly Dash), use another one: `python main_app.py --port 8051`. Click the map once for the start and once for the destination, or type an address and press Enter; move "How much detour is OK" to trade minutes for safer streets. The **Night safety** chip shows or hides the layer; hovering an area shows its score and the reasons behind it.
+
+---
+
 ## Overview
 
 This repository holds the full pipeline and the web app. Given only a city name in [`config/config.yaml`](config/config.yaml), the pipeline downloads the city's outline, places and walking network from OpenStreetMap, describes each H3 hexagon by what is around it, turns that into a score from 0 (least safe) to 100 (safest), and prepares the files the map needs. The app routes between two clicks on the map, trading extra minutes for safer streets with a slider.
@@ -63,34 +99,8 @@ For every design choice, threshold and number see [`technical_context.md`](techn
 |---|---|
 | `technical_context.md` | Every design choice, threshold and number, step by step |
 | `data_statement.md` | Data sources, licences and known limitations |
-| `docs/figures/milan/` | Check figure of every step |
+| `docs/figures/milan/` | Check figure of every step, and the screenshot of the app |
 | `tests/` | 62 unit tests (`unittest`), no internet needed |
-
----
-
-## Installation
-
-**Requirements:** Python 3.12, conda, an internet connection (map tiles; OpenStreetMap downloads when rebuilding).
-
-Python 3.12 is required, not just recommended: on Python 3.14.1 `networkx` cannot be imported at all, and other versions install other package versions. `requirements.txt` pins the exact versions the tests were run with.
-
-```bash
-conda create -n swe-proj -c conda-forge --override-channels python=3.12 -y
-conda activate swe-proj
-pip install -r requirements.txt
-```
-
----
-
-## Quick Start: the Map for Milan
-
-The Milan map files are included, so nothing has to be downloaded or computed:
-
-```bash
-python main_app.py
-```
-
-Open **http://127.0.0.1:8050**. If port 8050 is taken (it is also the default of Plotly Dash), use another one: `python main_app.py --port 8051`. Click the map once for the start and once for the destination, or type an address and press Enter; move "How much detour is OK" to trade minutes for safer streets. The **Night safety** chip shows or hides the layer; hovering an area shows its score and the reasons behind it.
 
 ---
 
