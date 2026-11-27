@@ -1,0 +1,29 @@
+# mac
+.DS_Store
+
+# python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# data rebuilt by the pipeline (raw downloads, processed tables, app files)
+data/raw/
+data/processed/
+data/app/
+
+# secrets (Google Maps key, if used)
+.env
+config/secrets.yaml
+
+# editor
+.vscode/
+.idea/
+
+# Milan licence register, downloaded by step 07
+data/external/ds58_*
+
+# coverage report
+.coverage
+
+# kept local, not on GitHub
+docs/history.md

@@ -1,0 +1,32 @@
+# requirements.txt
+
+# conda env => swe-proj
+
+
+# === data ===
+numpy
+pandas>=2.0
+pyarrow                 # parquet + geoparquet files (02_places.parquet)
+pyyaml>=6.0             # config/config.yaml
+
+# === geospatial ===
+osmnx>=2.0              # openstreetmap: city boundary, places, walking network
+geopandas>=1.0          # tables with shapes (places, parks, boundary)
+shapely>=2.0            # geometry engine behind geopandas
+h3>=4.0                 # uber hexagon grid (v4 names: latlng_to_cell, grid_disk)
+scipy                   # sparse neighbour matrices + nearest-distance search
+
+# === routing ===
+networkx>=3.0           # walking network as a graph + shortest paths
+
+# === app ===
+flask>=3.0              # small server for the map page (step 06)
+
+# === checks + figures ===
+matplotlib>=3.8         # check figures for each step
+
+# === notebooks ===
+ipykernel               # run notebooks in vs code with this env
+
+# === web ===
+# werkzeug comes with flask; app/server.py imports its HTTPException directly

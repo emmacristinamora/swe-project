@@ -1,0 +1,141 @@
+# config/config.yaml
+
+
+# === PATHS ===
+
+paths:
+  raw: data/raw
+  processed: data/processed          # each city gets its own folder: processed/<city folder>/
+  external: data/external            # hand-made or downloaded check data (step 07)
+  app: data/app                      # files the web app reads (step 06)
+  figures: docs/figures              # check figures, kept in git for the report
+  osmnx_cache: data/raw/osmnx_cache  # osmnx keeps its downloads here, so reruns are fast
+
+
+# === PROJECT ===
+
+project:
+  city_name: "Milan, Italy"          # as OpenStreetMap knows it
+  # city_slug: milan                 # optional: the folder name is built from city_name ("Milan, Italy" -> milan)
+  # centre: {lat: 45.4642, lon: 9.1900}  # optional: the city's real centre; by default OpenStreetMap's city point (Milan: 30 m from the Duomo)
+
+
+# === 01 GRID ===
+
+grid:
+  resolution: 10                     # H3 resolution: in Milan ~14,900 m2, edge ~76 m, ~130 m across
+  buffer_m: 1000                     # margin around the city, in metres
+
+
+# === 02 PLACES ===
+
+places:
+  dedup_distance_m: 20               # same-name places of the same type closer than this are merged
+  # OSM tags per ingredient: {key: [values]}, or {key: true} for any value of that key
+  ingredients:
+    night_activity:                  # open late, eyes on the street (safer)
+      amenity: [bar, pub, restaurant, fast_food, nightclub, biergarten, cinema, theatre]
+      shop: [convenience, kiosk]
+      tourism: [hotel, hostel]
+    help_nearby:                     # somewhere to ask for help (safer)
+      amenity: [police, fire_station, hospital, pharmacy]
+    way_home:                        # a way to leave
+      station: [subway]              # first: Milan's metro stations are also railway=station, and the first key wins
+      railway: [station, tram_stop]  # after subway, "station" means a train station
+      highway: [bus_stop]
+    empties_at_night:                # busy by day, empty after 20:00 (less safe)
+      office: true
+      amenity: [school, kindergarten, university, college]
+      shop: [clothes, shoes, fashion]
+    dark_and_isolated:               # large areas with few people at night (less safe), kept as areas
+      # note: no nature_reserve: in Milan it is a protection status (Parco Agricolo Sud, 469 km2 of farms and villages)
+      leisure: [park, garden, pitch]
+      landuse: [cemetery]
+
+
+# === 03 STREETS ===
+
+streets:
+  network_type: walk                 # osmnx walking network: streets, footways, pedestrian areas
+  step_m: 10                         # step used to split each street between hexagons
+
+
+# === 04 HEXAGON FEATURES ===
+
+features:
+  ring_k: 1                          # neighbourhood = hexagon + k rings (k=1: 7 hexagons, ~400 m across)
+  # rare types are described by the distance (m) from each hexagon centre to the nearest one;
+  # all other point types by their count in the neighbourhood, area types by the share of the hexagon they cover
+  distance_types: [police, pharmacy, hospital, fire_station, subway, station, tram_stop, bus_stop]
+
+
+# === 05 SCORE ===
+
+score:
+  # one weight per place type (Emma): + makes a hexagon safer, - less safe; 2 = strongest signals
+  # feature: ring = count in the neighbourhood, dist = closeness to the nearest one, share = area covered
+  # centre: true = the weight fades with distance from the city centre (see centre_rings)
+  weights:
+    # night activity
+    restaurant:   {feature: ring, weight: 2}
+    fast_food:    {feature: ring, weight: 0}    # 0: late takeaways cluster around stations (see the score diagnosis in technical_context.md)
+    pub:          {feature: ring, weight: 1}
+    bar:          {feature: ring, weight: 1}    # a bar among clubs nets out negative through the nightclub weight
+    biergarten:   {feature: ring, weight: 1}
+    cinema:       {feature: ring, weight: 1}
+    theatre:      {feature: ring, weight: 1}
+    convenience:  {feature: ring, weight: 0}    # 0: minimarkets, same reason
+    kiosk:        {feature: ring, weight: 0}    # 0: same reason
+    hotel_high:   {feature: ring, weight: 1}    # 4-5 stars
+    hotel_mid:    {feature: ring, weight: 0}    # 3 stars
+    hotel_low:    {feature: ring, weight: -1}   # 1-2 stars: more common around Centrale (23% vs 14% at the Duomo)
+    hotel_unrated: {feature: ring, weight: 0}   # no stars tag (9% of hotels)
+    hostel:       {feature: ring, weight: 0}
+    nightclub:    {feature: ring, weight: -2}   # clubs near bars feel less safe than bars near restaurants
+    # help nearby
+    police:       {feature: dist, weight: 1}    # 1, not 2: police posts are placed where problems are (station police)
+    pharmacy:     {feature: dist, weight: 1}
+    hospital:     {feature: dist, weight: 1}
+    fire_station: {feature: dist, weight: 1}
+    # way home
+    subway:       {feature: dist, weight: 1, centre: true}
+    tram_stop:    {feature: dist, weight: 1, centre: true}
+    bus_stop:     {feature: dist, weight: 1, centre: true}
+    station:      {feature: dist, weight: -2}   # train stations at night (Centrale, Rogoredo) are not safe places
+    # empties at night
+    office:       {feature: ring, weight: -1}
+    school:       {feature: ring, weight: -1}
+    kindergarten: {feature: ring, weight: -1}
+    university:   {feature: ring, weight: -1}
+    college:      {feature: ring, weight: -1}
+    clothes:      {feature: ring, weight: -1}
+    shoes:        {feature: ring, weight: -1}
+    fashion:      {feature: ring, weight: -1}
+    # dark and isolated
+    park:         {feature: share, weight: -2}
+    cemetery:     {feature: share, weight: -2}
+    garden:       {feature: share, weight: -1}
+    pitch:        {feature: share, weight: -1}
+  # rings of hexagons around the centre's hexagon: stops count fully up to full_k rings, less further out
+  centre_rings:
+    full_k: 4                        # hexagons at most 4 steps from the centre's hexagon (~0.5 km): factor 1
+    # further out the factor is full_k / k (k = number of steps): k = 8 -> 0.5, k = 40 (~5 km) -> 0.1
+
+
+# === 07 CHECKS (MILAN ONLY) ===
+
+checks:
+  city: milan                        # these checks use Milan-only data; other cities skip step 07
+  zone_rosse_file: zone_rosse_milano_2026_03.csv   # in data/external, typed from the Prefettura notice of 18 March 2026
+  match_radius_m: 1500               # a listed street only matches OSM streets within this distance of its zone's centre
+  zone_centres:                      # rough centre of each zone, so same-named streets elsewhere are not matched
+    Centrale: {lat: 45.4855, lon: 9.2040}
+    Garibaldi: {lat: 45.4847, lon: 9.1876}
+    Rogoredo: {lat: 45.4335, lon: 9.2390}
+    Duomo: {lat: 45.4642, lon: 9.1900}
+    Colonne di San Lorenzo: {lat: 45.4580, lon: 9.1810}
+    Darsena e Navigli: {lat: 45.4515, lon: 9.1760}
+    Via Padova: {lat: 45.4960, lon: 9.2250}
+  licences_file: ds58_pubblici_esercizi_in_piano.geojson
+  licences_url: https://dati.comune.milano.it/dataset/f0671ce0-8c11-4ee8-95e5-c09913d00f83/resource/6a972cce-a9ea-404a-87c6-440e2832cca6/download/ds58_commercio_pubblici_esercizi_in_piano.geojson
+  osm_food_types: [bar, pub, restaurant, fast_food, biergarten]   # OSM types comparable with licensed "in piano" bars and restaurants
