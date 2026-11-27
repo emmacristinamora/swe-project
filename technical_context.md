@@ -1,7 +1,7 @@
 # Technical context
 
 Every design choice, threshold and number in the pipeline, with the reason behind it. Organised by step.
-Settings live in `config/config.yaml`; the day-by-day story of each decision is in `docs/history.md`.
+Settings live in `config/config.yaml`.
 Numbers are for Milan, from the final runs.
 
 ---
@@ -80,26 +80,26 @@ Note: the topic text says "~120 m"; measured, a hexagon is ~130 m across (the ol
 
 | Feature | Columns | How | Why |
 |---|---|---|---|
-| Counts in the neighbourhood | `n_<ingredient>` (inside the hexagon), `ring_<ingredient>` (hexagon + neighbours) | Neighbours matrix A (17,567 × 17,567, 1 where two hexagons are neighbours or the same, stored sparse); ring = A × counts | A street feels safe because of what you can see and reach, not only what is inside a 130 m cell. The Duomo hexagon has 1 night-activity place (it is mostly the square), its neighbourhood 38. The ring also removes zeros: 81% of city hexagons have no night-activity place inside, 52% none in the neighbourhood |
+| Counts in the neighbourhood | `n_<type>` (inside the hexagon), `ring_<type>` (hexagon + neighbours), for 22 common place types | Neighbours matrix A (17,567 × 17,567, 1 where two hexagons are neighbours or the same, stored sparse); ring = A × counts | A street feels safe because of what you can see and reach, not only what is inside a 130 m cell. The Duomo hexagon has 1 night-activity place (it is mostly the square), its neighbourhood 38. The ring also removes zeros: 81% of city hexagons have no night-activity place inside, 52% none in the neighbourhood |
 | Neighbourhood size | `ring_k: 1` | 7 hexagons, ~400 m across, ~5 minutes on foot | `ring_k: 2` = 19 hexagons, ~650 m: blurs a lively street into the dead one two blocks away |
-| Distances | `dist_police`, `dist_pharmacy`, `dist_hospital`, `dist_station`, `dist_tram_stop`, `dist_bus_stop` (metres) | KD-tree (nearest-point index) from each hexagon centre to the nearest place of that type, in metres | Rare places (103 police stations, 39 hospitals) would be 0 in almost every count and could not tell 300 m from 3 km |
-| Park share | `park_share` (0–1) | Areas repaired, merged (so a garden inside a park counts once), intersected with the hexagons they touch | What matters about a park is how much ground it covers |
+| Distances | `dist_police`, `dist_pharmacy`, `dist_hospital`, `dist_fire_station`, `dist_subway`, `dist_station` (train), `dist_tram_stop`, `dist_bus_stop` (metres) | KD-tree (nearest-point index) from each hexagon centre to the nearest place of that type, in metres | Rare places (103 police stations, 39 hospitals) would be 0 in almost every count and could not tell 300 m from 3 km |
+| Area shares | `share_park`, `share_garden`, `share_pitch`, `share_cemetery` (0–1) | Areas repaired, merged (so a garden inside a park counts once), intersected with the hexagons they touch | What matters about a park is how much ground it covers |
 | Streets | `street_m`, `unlit_m` | Sum of step 03 per hexagon | `street_m = 0` marks hexagons nobody walks through (grey). `unlit_m` is kept but not used (see 03) |
 
 Note: places just outside the widened outline were not downloaded, so distances at the very edge of the buffer can be too long. City hexagons have at least 1 km of margin.
 
-**Result:** 17,567 rows × 21 columns. Counted places = point places in the grid (15,280); street metres = step 03 total. Median distances in the city: police 792 m, pharmacy 367 m, hospital 1,349 m, station 678 m, tram stop 718 m, bus stop 166 m.
+**Result:** 17,567 rows × 62 columns (22 count types, each inside the hexagon and in the neighbourhood; 8 distances; 4 area shares; street metres). Counted places = point places in the grid (15,280); street metres = step 03 total. Median distances in the city: police 792 m, pharmacy 367 m, hospital 1,349 m, fire station 2,708 m, metro 768 m, train station 1,441 m, tram stop 718 m, bus stop 166 m.
 
 Example rows:
 
-| Hexagon | street m | park share | night activity, neighbourhood | empties, neighbourhood | police m | station m |
-|---|---|---|---|---|---|---|
-| Duomo | 905 | 0 | 38 | 23 | 353 | 107 |
-| Darsena / Navigli | 1,141 | 0 | 36 | 9 | 456 | 535 |
-| Centrale | 1,835 | 0 | 22 | 14 | 76 | 31 |
-| Parco Sempione | 485 | 1.0 | 5 | 0 | 761 | 535 |
-| Bovisa | 471 | 0 | 3 | 7 | 13 | 69 |
-| Scalo Farini (rail yard) | 0 | 0 | 0 | 0 | 437 | 385 |
+| Hexagon | street m | park share | night activity, neighbourhood | empties, neighbourhood | police m | metro m | train station m |
+|---|---|---|---|---|---|---|---|
+| Duomo | 905 | 0 | 38 | 23 | 353 | 107 | 1,268 |
+| Darsena / Navigli | 1,141 | 0 | 36 | 9 | 456 | 535 | 1,088 |
+| Centrale | 1,835 | 0 | 22 | 14 | 76 | 220 | 31 |
+| Parco Sempione | 485 | 1.0 | 5 | 0 | 761 | 535 | 548 |
+| Bovisa | 471 | 0 | 3 | 7 | 13 | 1,626 | 69 |
+| Scalo Farini (rail yard) | 0 | 0 | 0 | 0 | 436 | 694 | 385 |
 
 ---
 
@@ -110,8 +110,8 @@ Example rows:
 | Choice | Value | Why | Rejected |
 |---|---|---|---|
 | Class (who is graded against whom) | City hexagons with some street (10,252 in Milan) | Grading on a curve needs a class; buffer hexagons and fields would fill the bottom of the scale. Every hexagon, buffer included, is graded against this class; no street = no score (grey, 3,386) | The whole grid |
-| Unit of weighting | One signed weight per place type (32 types) | Emma: types inside one ingredient behave differently (a club is not a restaurant) | One weight per ingredient |
-| Per-type value | Neighbourhood count (19 common types), closeness = minus the distance (8 rare types), area share (4 area types) | See 04 | |
+| Unit of weighting | One signed weight per place type (35 types in the config; 34 in Milan, where no shop is tagged `fashion`) | Emma: types inside one ingredient behave differently (a club is not a restaurant) | One weight per ingredient |
+| Per-type value | Neighbourhood count (23 common types, 22 present in Milan), closeness = minus the distance (8 rare types), area share (4 area types) | See 04 | |
 | Grading each type | Percentile within the class, ties at the middle of their block | Puts counts, metres and shares on one scale; one extreme hexagon cannot squash the rest | min-max scaling |
 | Centring | Each percentile minus 0.5 before weighting | An average presence adds nothing; fading a stop's weight then moves its effect towards neutral instead of lowering every outskirt hexagon | Weighting raw percentiles |
 | Combination | raw = Σ weight × factor × (p − 0.5) / Σ |weight|, then score = percentile of raw within the class × 100 | Signed weights; the final percentile makes the number readable | |
@@ -134,13 +134,13 @@ Example rows:
 | Dark and isolated | park, cemetery | −2 | Large, dark, empty at night |
 | | garden, pitch | −1 | Smaller |
 
-**Checks (Milan):** range 0–100, class median 50 (true by construction, proves nothing). Known places: Duomo 94, Darsena/Navigli 100, Centrale 94, Parco Sempione 55, Bovisa 59, Scalo Farini grey. No pair of types has a rank correlation above 0.7 (no double counting). Weight sensitivity over 30 random sets (each weight ±1, sign kept): rank correlation median 0.968, lowest 0.937; at most 3.5% of hexagons move more than 20 points. Unit tests: ties, range, grey, more restaurants / closer police never lower a score, nightclubs / parks never raise it, ring factors, fading towards neutral.
+**Checks on the first version (superseded by the final results below):** range 0–100, class median 50 (true by construction, proves nothing). Known places: Duomo 94, Darsena/Navigli 100, Centrale 94, Parco Sempione 55, Bovisa 59, Scalo Farini grey. No pair of types has a rank correlation above 0.7 (no double counting). Weight sensitivity over 30 random sets (each weight ±1, sign kept): rank correlation median 0.968, lowest 0.937; at most 3.5% of hexagons move more than 20 points. Unit tests (still valid): ties, range, grey, more restaurants / closer police never lower a score, nightclubs / parks never raise it, ring factors, fading towards neutral.
 
 **Diagnosis (Emma: Centrale and south of the Navigli are not safe):** Centrale and Rogoredo are pushed up by police (railway police posts at the stations: police are placed where problems are), fast food, kiosks and hotels; Via Gola and Conchetta by restaurants, police, pharmacies, pubs. A variant (fast food, convenience, kiosk, hotel, hostel → 0; police +1; train station −2) brings Centrale from 95 to 77 and Rogoredo from 90 to 77, but leaves Via Gola at 91 and drops Isola from 83 to 63. What makes those streets unsafe is mostly not in OpenStreetMap. Penalising the station areas directly was rejected because they are the zone rosse used as the check (circular).
 
-**Final results:** Duomo 96, Darsena 99, Brera 94, Via Gola 91, Conchetta 88, Centrale 80, Rogoredo 77, Isola 63, Parco Sempione 41, Via Padova (Crespi) 40, Bovisa 20. Weight sensitivity: rank correlation median 0.927, lowest 0.808; worst set moves 29.6% of hexagons by more than 20 points, so exact ranks are approximate. Closeness to the centre was tested as an extra feature (+2, +4) and not added: it left Centrale at 95 and Via Gola at 94, and only strengthened the centrality bias.
+**Final results (final weights):** Duomo 96, Darsena 99, Brera 94, Via Gola 91, Conchetta 88, Centrale 80, Rogoredo 77, Isola 63, Parco Sempione 41, Via Padova (Crespi) 40, Bovisa 20. Weight sensitivity: rank correlation median 0.927, lowest 0.808; worst set moves 29.6% of hexagons by more than 20 points, so exact ranks are approximate. Closeness to the centre was tested as an extra feature (+2, +4) and not added: it left Centrale at 95 and Via Gola at 94, and only strengthened the centrality bias.
 
-**Known limits:** the score is largely urban centrality, since night activity, help and transport concentrate in the centre. Busy places score high even when they are zone rosse (Centrale 94): step 07 measures this tension.
+**Known limits:** the score is largely urban centrality, since night activity, help and transport concentrate in the centre. Busy places score high even when they are zone rosse (Centrale 80): step 07 measures this tension. The weights were adjusted after looking at known places, some of them inside zone rosse (see the diagnosis), so step 07 is a consistency check, not an untouched hold-out test.
 
 ---
 
@@ -152,16 +152,18 @@ Example rows:
 |---|---|---|
 | Danger of a segment | Length-weighted average of (1 − score/100) over the hexagons it crosses | A street 80% inside a dark park is mostly as dangerous as the park |
 | Segments with no scored hexagon | Danger 1 (169 segments at the edge of the buffer) | Unknown streets should not look safe |
+| Street names | All names of a segment kept, sorted (`names`, "\|"-separated); the first one shown on the map | osmnx merges the names of joined ways from a set, so their order changed between runs and step 07 found 158 or 159 streets depending on the run. Sorted, every run gives the same names |
 | Route cost | length × (1 + λ × danger), λ from 0 to 8 on the slider (server accepts up to 10) | λ = 0 is the plain shortest route, the baseline; λ = 3 means a fully dark metre costs as much as 4 m of the safest street |
-| Search | Bidirectional Dijkstra (networkx) on an undirected graph; parallel segments keep the shorter one | Exact, 0.06 s or less per route in Milan |
+| Search | Bidirectional Dijkstra (networkx) on an undirected graph; when several segments join the same two intersections (a street and a footway side by side) all are kept, and each search takes the cheapest one for its λ | Keeping only the shorter one dropped the safer segment in 23 places in Milan at λ = 3. Exact; 0.05 s for the example route, median 0.15 s and at most 0.35 s over 40 random pairs across the city |
 | Snapping | Nearest intersection within 300 m, on a flat local plane around the centre | Clicks off the network get a clear message |
 | Route summary | metres, minutes at 5 km/h (83.3 m/min), length-weighted average score, lowest-scored stretch of at least 30 m | Average and worst both matter; tiny crossings would make "worst" noisy |
 | Background map | MapLibre + OpenFreeMap "liberty" (OpenStreetMap data), no key | Free, graders can run it as is; Google Maps would need billing and a key |
 | Look | Google Maps directions layout; the add-on is the only purple element | The add-on must be recognisable as an add-on on a familiar map |
 | Hexagon layer | Under the street names; red (0) → orange → yellow → light green (100), opacity falling as the score rises | Emma: red = less safe, light green = safe; the map stays readable. Red–green is hard for colour-blind users; the dark-to-light ramp helps |
-| Server | Flask on port 8050 (5000 is taken by macOS AirPlay); reads only `data/app/<city>/`; bad requests → JSON error with 400, unknown pages 404, wrong method 405, real crashes 500 | The app never runs the pipeline; no tracebacks for users |
+| Server | Flask on port 8050 (5000 is taken by macOS AirPlay); reads only `data/app/<city>/` and checks that all five files are there; bad requests → JSON error with 400, unknown pages 404, wrong method 405, real crashes 500 | The app never runs the pipeline; no tracebacks for users |
+| Page robustness | Typing in or clearing an address drops the old point and route; only the newest search of a field counts; a server that cannot be reached gives a message instead of a stuck "Finding routes…"; street names are shown as text, never as HTML; with the add-on off the route is labelled "Shortest" | Found by an external review of the app; each case is replayed against the page's real code |
 
-**Known limits:** walking only; the score describes an area, not a time of night (opening hours are too sparse to use); the page was not checked in a browser by the agent.
+**Known limits:** walking only; the score describes an area, not a time of night (opening hours are too sparse to use). The safer route balances minutes and score for the chosen λ; it is not the route with the highest possible score. Address search uses OpenStreetMap's Nominatim service, whose policy allows one request per second: fine for a demo, not for many users at once.
 
 ---
 
@@ -172,12 +174,12 @@ Example rows:
 | Choice | Value | Why |
 |---|---|---|
 | Zone list | Prefettura notice of 18 March 2026, typed into `data/external/zone_rosse_milano_2026_03.csv` (7 Milan zones, 186 streets + 4 areas) | The only official perimeter found; the September renewal's list was not found |
-| Matching | Same street type (via = viale), listed words ⊆ OSM name, or same last word, or ≥ 0.85 similar; only within 1.5 km of the zone's centre | The notice shortens names ("Via Galvani" = Via Luigi Galvani) and has typos; the radius stops same-named streets elsewhere. 159 of 186 found |
-| Measure | AUC = P(zona-rossa hexagon scores higher than another class hexagon), Mann-Whitney test | One number, no assumption on the score's distribution; 0.5 = no difference, below 0.5 = the score agrees that zone rosse are less safe |
+| Matching | Same street type (via = viale), listed words ⊆ OSM name, or same last word, or ≥ 0.85 similar; only within 1.5 km of the zone's centre | The notice shortens names ("Via Galvani" = Via Luigi Galvani) and has typos; the radius stops same-named streets elsewhere. A segment with several names matches through any of them. 160 of 186 found |
+| Measure | AUC = P(zona-rossa hexagon scores higher than another class hexagon), Mann-Whitney test | One number, no assumption on the score's distribution; 0.5 = no difference, below 0.5 = the score agrees that zone rosse are less safe. The AUC is descriptive: neighbouring hexagons share neighbourhoods, while the test assumes independent samples, so its p-values are far too small and are not a significance test |
 | Fair comparison | AUC again among the liveliest third of hexagons (night-activity neighbourhood counts) | Separates "busy" from "zona rossa" |
 | OSM completeness | OSM bars, pubs, restaurants, fast food, beer gardens vs the Comune licence register ds58, per hexagon and by distance from the centre | If OSM misses places unevenly, the score is biased where it misses more |
 
-**Results:** zone rosse median 78 vs 49 elsewhere, AUC 0.70 (p = 3.4e-50); per zone Duomo 0.92, Colonne 0.90, Darsena e Navigli 0.77, Centrale 0.76, Garibaldi 0.69, Via Padova 0.68, Rogoredo 0.29. Among equally lively hexagons AUC 0.57. OSM has 4,598 food and drink places vs 9,163 licensed; ratio 0.55 within 2 km of the centre, 0.43 beyond 6 km; rank correlation per hexagon 0.52.
+**Results:** 505 zona-rossa hexagons in the class; median 78 vs 49 elsewhere, AUC 0.70; per zone Duomo 0.92, Colonne 0.89, Darsena e Navigli 0.77, Centrale 0.76, Garibaldi 0.71, Via Padova 0.68, Rogoredo 0.29. Among equally lively hexagons AUC 0.57. OSM has 4,598 food and drink places vs 9,163 licensed; ratio 0.55 within 2 km of the centre, 0.43 beyond 6 km; rank correlation per hexagon 0.52.
 
 **Reading:** the score measures isolation (people, light, help nearby); the zone rosse mark where incidents and police attention concentrate, which is where people are. The two disagree everywhere except Rogoredo. OpenStreetMap is about half complete for bars and restaurants and less complete in the outskirts, which lowers outskirt scores.
 
@@ -193,7 +195,7 @@ Example rows:
 | Fitted weight | − coefficient, scaled to at most ±2 | Same scale as the chosen weights |
 | Test | Leave one zone out: fit on six zones + half the ordinary hexagons, test on the seventh vs the other half | Avoids judging the fit on the hexagons it learnt from |
 
-**Results:** fitted weights make restaurants, bars, hotels, theatres, cinemas, metro and convenience shops negative. Zone rosse then look unsafe (AUC 0.10), but the Duomo scores 1, Via Gola 1, Isola 2, Darsena 6, Brera 17, Bovisa 48. Held-out AUC: Colonne 0.96, Darsena e Navigli 0.91, Duomo 0.89, Garibaldi 0.89, Centrale 0.87, Via Padova 0.62, Rogoredo 0.52.
+**Results:** fitted weights make restaurants, bars, hotels, theatres, cinemas, metro and convenience shops negative. Zone rosse then look unsafe (AUC 0.10), but the Duomo scores 1, Via Gola 1, Isola 2, Darsena 6, Brera 18, Bovisa 50. Held-out AUC: Colonne 0.96, Darsena e Navigli 0.91, Duomo 0.90, Garibaldi 0.89, Centrale 0.86, Via Padova 0.62, Rogoredo 0.51. The ordinary hexagons are split at random, so test hexagons can neighbour training ones: the held-out numbers are somewhat optimistic.
 
 **Reading:** five zone rosse are busy central areas (incidents follow crowds) and two (Rogoredo, Via Padova) reflect problems OpenStreetMap does not show. Fitting the score to them would label the busiest, most watched streets as the most dangerous, so the chosen weights are kept.
 
@@ -206,11 +208,12 @@ Example rows:
 | Choice | Value | Why |
 |---|---|---|
 | Category mapping | Keywords in priority order: restaurant (ristorante, trattoria, osteria, pizzeria) > fast food (tavole calde, fast food, self service) > pub (wine bar, birreria, pub, enoteca) > bar | The register gives several categories per business; one type each |
+| Records without a category | 2,396 of the 9,166 located records (26%) have an empty category and are left out; 6,770 are used | Their type is unknown. The comparison is therefore with the categorised part of the register, not the whole register |
 | Where | City hexagons use the register; buffer hexagons keep OSM | The register covers only the Comune |
 | Everything else | Same weights, centre factor, nightclubs and other types from OSM | Isolates the effect of the data source |
 
-**Results:** city counts OSM vs register: bars 614 vs 2,243, restaurants 2,930 vs 3,597, pubs 200 vs 490, fast food 850 vs 437. Rank correlation with the OSM score 0.94; 7.1% of hexagons move > 20 points; mean score by distance band changes by at most 2.7 points; zone rosse AUC 0.70 → 0.72. Centrale 77 → 89, Parco Sempione 41 → 9.
+**Results:** city counts OSM vs register: bars 614 vs 2,243, restaurants 2,930 vs 3,597, pubs 200 vs 490, fast food 850 vs 437. Rank correlation with the OSM score 0.94; 7.1% of hexagons move > 20 points; mean score by distance band changes by at most 2.7 points; zone rosse AUC 0.70 → 0.72. Centrale 77 → 89, Parco Sempione 41 → 9 (the experiments' Centrale point is in front of the station, one hexagon from the point used in step 05).
 
-**Reading:** the zone rosse tension comes from what the score measures, not from OpenStreetMap's gaps; and because the score uses percentiles, OSM's thinner coverage of the outskirts barely shifts it. OSM is kept, so the pipeline still works for any city.
+**Reading:** with the categorised part of the register, the zone rosse tension comes from what the score measures, not from OpenStreetMap's gaps; and because the score uses percentiles, OSM's thinner coverage of the outskirts barely shifts it. OSM is kept, so the pipeline still works for any city.
 
 **Figure:** `docs/figures/milan/experiments_three_maps.png` (`experiments/compare_maps.py`) shows our score, the score fitted to the zone rosse and the score with the register side by side: the fitted one turns the whole centre red and the farmland green; ours and the register's are nearly the same.

@@ -9,14 +9,14 @@
 
 This repository holds the full pipeline and the web app. Given only a city name in [`config/config.yaml`](config/config.yaml), the pipeline downloads the city's outline, places and walking network from OpenStreetMap, describes each H3 hexagon by what is around it, turns that into a score from 0 (least safe) to 100 (safest), and prepares the files the map needs. The app routes between two clicks on the map, trading extra minutes for safer streets with a slider.
 
-**What the score means.** "Safer than X% of the city's walkable hexagons": each hexagon is graded against the city's other hexagons with streets, from 32 place types with signed weights (restaurants +, nightclubs −, police +, train stations −, parks −, …).
+**What the score means.** "Safer than X% of the city's walkable hexagons": each hexagon is graded against the city's other hexagons with streets, from 35 place types with signed weights (restaurants +, nightclubs −, police +, train stations −, parks −, …).
 
 **Key results (Milan).**
 - 17,567 hexagons (12,177 in the Comune), 19,500 places and areas, a walking network of 158,077 segments (6,636 km).
-- Example route, Duomo → far side of Parco Sempione: shortest 2.3 km through the park (average score 63, worst stretch 11); safest 3.1 km around it (+9.5 min, average 89). Each route is computed in ≤ 0.06 s.
-- Against the zone rosse (159 of 186 listed streets matched): the score rates them as *safer* than the rest of the city (median 78 vs 49, AUC 0.70); only Rogoredo is seen as unsafe. Among equally lively places the gap shrinks to AUC 0.57.
+- Example route, Duomo → far side of Parco Sempione: shortest 2.3 km through the park (average score 63, worst stretch 11); safest 3.1 km around it (+9.5 min, average 89). This route takes 0.05 s to compute (median 0.15 s across the city).
+- Against the zone rosse (160 of 186 listed streets matched): the score rates them as *safer* than the rest of the city (median 78 vs 49, AUC 0.70); only Rogoredo is seen as unsafe. Among equally lively places the gap shrinks to AUC 0.57.
 - Weights fitted to the zone rosse would turn restaurants, bars and the metro into signs of danger (the Duomo would score 1): the zone rosse follow crowds in five zones, and something OpenStreetMap cannot see in two (Rogoredo, Via Padova).
-- OpenStreetMap has about half of the bars and restaurants licensed by the Comune (4,598 vs 9,163), and fewer in the outskirts (0.55 per licensed place within 2 km of the centre, 0.43 beyond 6 km). Using the register instead barely changes the score (rank correlation 0.94) or the zone rosse result (AUC 0.72).
+- OpenStreetMap has about half of the bars and restaurants licensed by the Comune (4,598 vs 9,163), and fewer in the outskirts (0.55 per licensed place within 2 km of the centre, 0.43 beyond 6 km). Using the register's categorised records instead (74% of them; the rest have no category) barely changes the score (rank correlation 0.94) or the zone rosse result (AUC 0.72).
 
 For every design choice, threshold and number see [`technical_context.md`](technical_context.md). For data provenance and licences see [`data_statement.md`](data_statement.md).
 
@@ -64,7 +64,7 @@ For every design choice, threshold and number see [`technical_context.md`](techn
 | `technical_context.md` | Every design choice, threshold and number, step by step |
 | `data_statement.md` | Data sources, licences and known limitations |
 | `docs/figures/milan/` | Check figure of every step |
-| `tests/` | 51 unit tests (`unittest`), no internet needed |
+| `tests/` | 55 unit tests (`unittest`), no internet needed |
 
 ---
 
@@ -139,7 +139,7 @@ To go back to Milan, set the name back: Milan's files are still there.
 python -m unittest discover -s tests -t .
 ```
 
-51 tests on hand-made inputs (no internet): grid, place cleaning and duplicates, street splitting, neighbourhood counts and distances, score properties (more restaurants never lower a score, nightclubs never raise it), router (λ = 0 equals the plain shortest path), server (15 malformed requests, unknown pages, wrong methods) and the zone-rosse name matching.
+55 tests on hand-made inputs (no internet): grid, place cleaning and duplicates, street splitting, neighbourhood counts and distances, score properties (more restaurants never lower a score, nightclubs never raise it), router (λ = 0 equals the plain shortest path; a slightly longer safe segment beats a short risky one between the same two crossings), server (15 malformed requests, unknown pages, wrong methods, missing map files), street names that do not depend on run order, and the zone-rosse name matching.
 
 ---
 
