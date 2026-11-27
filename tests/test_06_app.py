@@ -6,6 +6,7 @@
 # general
 import importlib
 import json
+import socket
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,7 +18,8 @@ import pandas as pd
 from shapely.geometry import LineString, box
 
 # internal
-from app.server import create_app
+from app.server import create_app, inside_bounds, port_is_free
+from main_app import has_cache
 from src.utils import missing_app_files
 
 prepare = importlib.import_module("src.06_prepare_app")
@@ -113,11 +115,46 @@ class TestServer(unittest.TestCase):
     def test_geocode(self):
         self.assertEqual(self.client.get("/api/geocode?q=").status_code, 400)
         self.assertEqual(self.client.get("/api/geocode?q=%20%20").status_code, 400)
-        with mock.patch("app.server.ox.geocode", return_value=(45.48, 9.19)):
+        with mock.patch("app.server.ox.geocode", return_value=(45.465, 9.19)):
             d = self.client.get("/api/geocode?q=Piazza Gae Aulenti").get_json()
-            self.assertEqual((d["lat"], d["lon"]), (45.48, 9.19))
+            self.assertEqual((d["lat"], d["lon"]), (45.465, 9.19))
         with mock.patch("app.server.ox.geocode", side_effect=Exception("not found")):
             self.assertEqual(self.client.get("/api/geocode?q=zzz").status_code, 400)
+
+    def test_geocode_outside_the_city_is_refused(self):
+        # Nominatim answered "Via Roma, Milan, Italy" with a Via Roma 30 km away, in another town
+        with mock.patch("app.server.ox.geocode", return_value=(45.6019, 8.9101)):
+            r = self.client.get("/api/geocode?q=Via Roma")
+            self.assertEqual(r.status_code, 400)
+            self.assertIn("outside", r.get_json()["error"])
+
+    def test_inside_bounds_keeps_the_buffer(self):
+        bounds = [[9.18, 45.46], [9.20, 45.47]]
+        self.assertTrue(inside_bounds(45.465, 9.19, bounds))
+        self.assertTrue(inside_bounds(45.475, 9.205, bounds))    # in the ~1 km margin, where streets are still mapped
+        self.assertFalse(inside_bounds(45.50, 9.19, bounds))
+        self.assertFalse(inside_bounds(45.465, 9.25, bounds))
+
+
+class TestRunner(unittest.TestCase):
+
+    def test_busy_port_is_detected(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", 0))
+            s.listen()
+            port = s.getsockname()[1]
+            self.assertFalse(port_is_free(port))
+
+    def test_address_searches_do_not_count_as_map_downloads(self):
+        # a fresh clone printed "downloads cached, about 3 min" after one address search in the app
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            self.assertFalse(has_cache(cache / "missing"))
+            (cache / "a.json").write_text('[{"place_id": 1, "licence": "Data OpenStreetMap"}]')
+            (cache / "b.json").write_text("[]")
+            self.assertFalse(has_cache(cache))
+            (cache / "c.json").write_text('{"version": 0.6, "generator": "Overpass API 0.7.62", "elements": []}')
+            self.assertTrue(has_cache(cache))
 
 
 class TestPrepare(unittest.TestCase):
