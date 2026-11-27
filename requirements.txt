@@ -1,32 +1,32 @@
 # requirements.txt
 
-# conda env => swe-proj
+# conda env => swe-proj, Python 3.12
+# exact versions: the set the tests and the app were checked with (a fresh install of these passes all tests)
+# note: Python 3.14.1 cannot import networkx (any version), and Python 3.10 gets older packages; use 3.12
 
 
 # === data ===
-numpy
-pandas>=2.0
-pyarrow                 # parquet + geoparquet files (02_places.parquet)
-pyyaml>=6.0             # config/config.yaml
+numpy==2.5.5
+pandas==3.1.1
+pyarrow==26.0.1         # parquet + geoparquet files (02_places.parquet)
+pyyaml==6.0.4           # config/config.yaml
 
 # === geospatial ===
-osmnx>=2.0              # openstreetmap: city boundary, places, walking network
-geopandas>=1.0          # tables with shapes (places, parks, boundary)
-shapely>=2.0            # geometry engine behind geopandas
-h3>=4.0                 # uber hexagon grid (v4 names: latlng_to_cell, grid_disk)
-scipy                   # sparse neighbour matrices + nearest-distance search
+osmnx==2.2.0            # openstreetmap: city boundary, places, walking network
+geopandas==1.2.0        # tables with shapes (places, parks, boundary)
+shapely==2.2.0          # geometry engine behind geopandas
+h3==4.5.1               # uber hexagon grid (v4 names: latlng_to_cell, grid_disk)
+scipy==1.18.1           # sparse neighbour matrices + nearest-distance search
 
 # === routing ===
-networkx>=3.0           # walking network as a graph + shortest paths
+networkx==3.7           # walking network as a graph + shortest paths
 
 # === app ===
-flask>=3.0              # small server for the map page (step 06)
+flask==3.1.3            # small server for the map page (step 06)
+werkzeug==3.1.9         # comes with flask; app/server.py imports its HTTPException directly
 
 # === checks + figures ===
-matplotlib>=3.8         # check figures for each step
+matplotlib==3.11.2      # check figures for each step
 
 # === notebooks ===
-ipykernel               # run notebooks in vs code with this env
-
-# === web ===
-# werkzeug comes with flask; app/server.py imports its HTTPException directly
+ipykernel==7.4.0        # run notebooks in vs code with this env

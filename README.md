@@ -64,13 +64,15 @@ For every design choice, threshold and number see [`technical_context.md`](techn
 | `technical_context.md` | Every design choice, threshold and number, step by step |
 | `data_statement.md` | Data sources, licences and known limitations |
 | `docs/figures/milan/` | Check figure of every step |
-| `tests/` | 55 unit tests (`unittest`), no internet needed |
+| `tests/` | 62 unit tests (`unittest`), no internet needed |
 
 ---
 
 ## Installation
 
 **Requirements:** Python 3.12, conda, an internet connection (map tiles; OpenStreetMap downloads when rebuilding).
+
+Python 3.12 is required, not just recommended: on Python 3.14.1 `networkx` cannot be imported at all, and other versions install other package versions. `requirements.txt` pins the exact versions the tests were run with.
 
 ```bash
 conda create -n swe-proj -c conda-forge --override-channels python=3.12 -y
@@ -88,7 +90,7 @@ The Milan map files are included, so nothing has to be downloaded or computed:
 python main_app.py
 ```
 
-Open **http://127.0.0.1:8050**. Click the map once for the start and once for the destination, or type an address and press Enter; move "How much detour is OK" to trade minutes for safer streets. The **Night safety** chip shows or hides the layer; hovering an area shows its score and the reasons behind it.
+Open **http://127.0.0.1:8050**. If port 8050 is taken (it is also the default of Plotly Dash), use another one: `python main_app.py --port 8051`. Click the map once for the start and once for the destination, or type an address and press Enter; move "How much detour is OK" to trade minutes for safer streets. The **Night safety** chip shows or hides the layer; hovering an area shows its score and the reasons behind it.
 
 ---
 
@@ -139,7 +141,7 @@ To go back to Milan, set the name back: Milan's files are still there.
 python -m unittest discover -s tests -t .
 ```
 
-55 tests on hand-made inputs (no internet): grid, place cleaning and duplicates, street splitting, neighbourhood counts and distances, score properties (more restaurants never lower a score, nightclubs never raise it), router (λ = 0 equals the plain shortest path; a slightly longer safe segment beats a short risky one between the same two crossings), server (15 malformed requests, unknown pages, wrong methods, missing map files), street names that do not depend on run order, and the zone-rosse name matching.
+62 tests on hand-made inputs (no internet): grid, place cleaning and duplicates, street splitting, neighbourhood counts and distances, score properties (more restaurants never lower a score, nightclubs never raise it), router (λ = 0 equals the plain shortest path; a slightly longer safe segment beats a short risky one between the same two crossings), server (15 malformed requests, unknown pages, wrong methods, missing map files, address searches that land outside the city, a busy port), the runner's cache check, street names that do not depend on run order, the zone-rosse name matching, and the licence-register download (an interrupted download leaves no file behind).
 
 ---
 
