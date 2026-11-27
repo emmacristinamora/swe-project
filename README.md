@@ -3,8 +3,6 @@
 **Emma Mora**  
 20875 Software Engineering · Bocconi University
 
-> *Walking home alone at night, people choose streets by feel: lit, busy, close to help. Maps show the fastest way, not the one that feels safe. Safe Night Walks scores every ~130 m hexagon of a city for walking alone at night, from OpenStreetMap data only, shows the score as an add-on layer on a Google-Maps-like map, and suggests the safest walking route between two points next to the shortest one. Milan is the case study. Italy publishes no crime data below the whole-city level, so the score is checked against the Prefettura's "zone rosse": the check shows that the score measures isolation (people, light, help), while the zone rosse mark where incidents and policing concentrate, which is where people are.*
-
 ---
 
 ## Overview
@@ -20,7 +18,7 @@ This repository holds the full pipeline and the web app. Given only a city name 
 - Weights fitted to the zone rosse would turn restaurants, bars and the metro into signs of danger (the Duomo would score 1): the zone rosse follow crowds in five zones, and something OpenStreetMap cannot see in two (Rogoredo, Via Padova).
 - OpenStreetMap has about half of the bars and restaurants licensed by the Comune (4,598 vs 9,163), and fewer in the outskirts (0.55 per licensed place within 2 km of the centre, 0.43 beyond 6 km). Using the register instead barely changes the score (rank correlation 0.94) or the zone rosse result (AUC 0.72).
 
-For every design choice, threshold and number see [`technical_context.md`](technical_context.md). For data provenance and licences see [`data_statement.md`](data_statement.md). Decisions and their reasons are logged in [`docs/history.md`](docs/history.md).
+For every design choice, threshold and number see [`technical_context.md`](technical_context.md). For data provenance and licences see [`data_statement.md`](data_statement.md).
 
 ---
 
@@ -65,8 +63,6 @@ For every design choice, threshold and number see [`technical_context.md`](techn
 |---|---|
 | `technical_context.md` | Every design choice, threshold and number, step by step |
 | `data_statement.md` | Data sources, licences and known limitations |
-| `docs/history.md` | Decisions with their reasons and rejected alternatives |
-| `docs/plan.md` | Scope, way of working, steps |
 | `docs/figures/milan/` | Check figure of every step |
 | `tests/` | 51 unit tests (`unittest`), no internet needed |
 
