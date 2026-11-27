@@ -5,7 +5,9 @@
 
 # general
 import importlib
+import tempfile
 import unittest
+from pathlib import Path
 
 # third party
 import geopandas as gpd
@@ -54,6 +56,35 @@ class TestMatchSegments(unittest.TestCase):
         matched, report = checks.match_zone_streets(zones, segments, {"Darsena": {"lat": 45.45, "lon": 9.17}}, 1500)
         self.assertEqual(matched["u"].tolist(), [1])
         self.assertEqual(report["segments"].tolist(), [1, 0])
+
+
+class TestDownload(unittest.TestCase):
+
+    def test_complete_download_gets_its_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "source.geojson"
+            source.write_text('{"type": "FeatureCollection", "features": []}')
+            out = Path(tmp) / "ds58.geojson"
+            checks.download_file(source.as_uri(), out)
+            self.assertEqual(out.read_text(), source.read_text())
+            self.assertFalse((Path(tmp) / "ds58.geojson.part").exists())
+
+    def test_failed_download_leaves_no_file(self):
+        # the old code left a half-written file, which the next run took for the register
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "ds58.geojson"
+            with self.assertRaises(Exception):
+                checks.download_file((Path(tmp) / "missing.geojson").as_uri(), out)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_empty_download_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "empty.geojson"
+            source.write_text("")
+            out = Path(tmp) / "ds58.geojson"
+            with self.assertRaises(ValueError):
+                checks.download_file(source.as_uri(), out)
+            self.assertFalse(out.exists())
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@
 # general
 import json
 import re
+import shutil
 import sys
 import time
 import unicodedata
@@ -126,6 +127,40 @@ def match_zone_streets(
 
 
 # === 3. COMPARISON UTILS ===
+
+def download_file(
+    url: str,
+    out_path: Path,
+    timeout_s: float = 60.0
+    ) -> Path:
+    """
+    Downloads a file to a temporary name, and gives it its real name only once it is complete
+    Args:
+        url (str): Address of the file
+        out_path (Path): Where the finished file goes
+        timeout_s (float): Longest wait for the server at each step, in seconds
+    Returns:
+        Path: out_path, holding the whole file
+    Logic:
+        Writing straight to out_path left a half-written file after an interrupted download; the next run saw
+        the file, skipped the download and failed to read it on every run. A ".part" file renamed at the end
+        means out_path either holds the whole file or does not exist
+    """
+    print(f"-> Downloading {url}...")
+    part = out_path.with_name(out_path.name + ".part")
+    try:
+        # note: the timeout covers each wait for data, not the whole download, so a slow but steady server is not cut off
+        with urllib.request.urlopen(url, timeout=timeout_s) as response, open(part, "wb") as f:
+            shutil.copyfileobj(response, f)
+        if part.stat().st_size == 0:
+            raise ValueError(f"The server sent an empty file for {url}")
+        part.replace(out_path)
+    finally:
+        # a failed download leaves nothing behind
+        if part.exists():
+            part.unlink()
+    return out_path
+
 
 def auc(
     inside: np.ndarray,
@@ -349,8 +384,8 @@ def main_check_zone_rosse():
         # check 2: OSM vs licence register
         lic_path = ext_dir / checks["licences_file"]
         if not lic_path.is_file():
-            print("-> Downloading the Comune's licence register (ds58)...")
-            urllib.request.urlretrieve(checks["licences_url"], lic_path)
+            print("-> Licence register (ds58) not found locally")
+            download_file(checks["licences_url"], lic_path)
         licences = gpd.read_file(lic_path)
         per_band, coverage = osm_vs_licences(scored, places, licences, checks["osm_food_types"], int(config["grid"]["resolution"]))
         print(f"-> OSM food and drink places in the city: {coverage['osm_food_places_in_city']:,} | licensed: {coverage['licensed_in_city']:,} "
