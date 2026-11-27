@@ -93,7 +93,7 @@ def match_zone_streets(
     Finds the OSM street segments of every listed zona-rossa street
     Args:
         zones (pd.DataFrame): Prefettura list (zone, name, kind)
-        segments (gpd.GeoDataFrame): Street segments from step 06 (u, v, key, name, geometry)
+        segments (gpd.GeoDataFrame): Street segments from step 06 (u, v, key, name, names, geometry)
         centres (Dict[str, Dict[str, float]]): Rough centre of each zone
         radius_m (float): Largest distance from the zone's centre for a matching segment
     Returns:
@@ -101,7 +101,11 @@ def match_zone_streets(
             with how many segments matched and which OSM names
     """
     print("-> Matching the listed streets to OpenStreetMap...")
-    named = segments[segments["name"].notna()].copy()
+    # a segment can carry several names (joined ways); it matches when any of them does
+    aliases = segments["names"] if "names" in segments.columns else segments["name"]
+    named = segments.assign(aliases=aliases)
+    named = named[named["aliases"].notna()].copy()
+    named["aliases"] = named["aliases"].astype(str).str.split("|")
     metric = named.estimate_utm_crs()
     mids = named.geometry.to_crs(metric).interpolate(0.5, normalized=True)
     matched, report = [], []
@@ -109,13 +113,13 @@ def match_zone_streets(
         c = centres[zone]
         centre = gpd.GeoSeries(gpd.points_from_xy([c["lon"]], [c["lat"]]), crs="EPSG:4326").to_crs(metric).iloc[0]
         near = named[(mids.distance(centre) <= radius_m).to_numpy()]
-        near_names = near["name"].astype(str).unique()
+        near_names = sorted({n for ns in near["aliases"] for n in ns})
         for _, row in group.iterrows():
             if row["kind"] != "street":
                 report.append({"zone": zone, "name": row["name"], "kind": row["kind"], "segments": 0, "osm_names": "not a street"})
                 continue
             hits = [n for n in near_names if names_match(row["name"], n)]
-            segs = near[near["name"].astype(str).isin(hits)]
+            segs = near[near["aliases"].apply(lambda ns: any(n in hits for n in ns)).to_numpy()]
             matched.append(segs[["u", "v", "key"]].assign(zone=zone))
             report.append({"zone": zone, "name": row["name"], "kind": "street", "segments": len(segs), "osm_names": "; ".join(hits)})
     return pd.concat(matched, ignore_index=True).drop_duplicates(), pd.DataFrame(report)
@@ -225,11 +229,15 @@ def plot_zone_check(
     names = list(dict.fromkeys(zone_hexes["zone"]))
     data = [cls.loc[cls["h3_id"].isin(zone_hexes.loc[zone_hexes["zone"] == z, "h3_id"]), "score"].to_numpy() for z in names]
     data.append(cls.loc[~cls["h3_id"].isin(zone_hexes["h3_id"]), "score"].to_numpy())
-    # matplotlib 3.9 renamed the boxplot argument "labels" to "tick_labels"
+    # matplotlib 3.10 replaced vert=False with orientation="horizontal", and 3.9 renamed "labels" to "tick_labels"
+    labels = names + ["rest of the city"]
     try:
-        ax_box.boxplot(data, vert=False, tick_labels=names + ["rest of the city"])
+        ax_box.boxplot(data, orientation="horizontal", tick_labels=labels)
     except TypeError:
-        ax_box.boxplot(data, vert=False, labels=names + ["rest of the city"])
+        try:
+            ax_box.boxplot(data, vert=False, tick_labels=labels)
+        except TypeError:
+            ax_box.boxplot(data, vert=False, labels=labels)
     ax_box.axvline(50, color="#999999", linestyle="--", linewidth=0.8)
     ax_box.set_xlabel("score")
     ax_box.set_title("Score inside each zona rossa vs the rest of the city")

@@ -18,6 +18,7 @@ from shapely.geometry import LineString, box
 
 # internal
 from app.server import create_app
+from src.utils import missing_app_files
 
 prepare = importlib.import_module("src.06_prepare_app")
 
@@ -125,6 +126,20 @@ class TestPrepare(unittest.TestCase):
         street_hex = pd.DataFrame({"u": [1, 1], "v": [2, 2], "key": [0, 0], "h3_id": ["a", "b"], "metres": [80.0, 20.0]})
         scores = pd.DataFrame({"h3_id": ["a", "b"], "score": [0.0, 100.0]})
         self.assertAlmostEqual(prepare.edge_danger(street_hex, scores)["danger"].iloc[0], 0.8)
+
+    def test_missing_map_files_are_listed(self):
+        # another city's files must not count: only the configured city's folder is checked, file by file
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "meta.json").write_text("{}")
+            self.assertEqual(missing_app_files(Path(tmp)), ["hexagons.geojson", "city.geojson", "edges.parquet", "nodes.parquet"])
+            self.assertEqual(len(missing_app_files(Path(tmp) / "turin")), 5)
+
+    def test_street_names_do_not_depend_on_order(self):
+        # osmnx can return a joined street's names in any order; the result must be the same every run
+        self.assertEqual(prepare.street_names(["Via B", "Via A"]), prepare.street_names(["Via A", "Via B"]))
+        self.assertEqual(prepare.street_names(["Via B", "Via A", "Via B"]), ["Via A", "Via B"])
+        self.assertEqual(prepare.street_names("Via A"), ["Via A"])
+        self.assertEqual(prepare.street_names(float("nan")), [])
 
     def test_reasons_read_the_right_way(self):
         weights = {"police": {"feature": "dist", "weight": 1}, "nightclub": {"feature": "ring", "weight": -2}}

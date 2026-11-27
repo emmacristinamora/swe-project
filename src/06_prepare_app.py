@@ -124,6 +124,26 @@ def hex_reasons(
 
 # === 4. EXPORT UTILS ===
 
+def street_names(
+    value: Any
+    ) -> List[str]:
+    """
+    Turns an OSM name field into a sorted list of the street's names
+    Args:
+        value (Any): A name, a list of names (osmnx merges the names of joined ways), or nothing
+    Returns:
+        List[str]: The distinct names in alphabetical order (empty when the segment has no name)
+    Logic:
+        osmnx builds the merged lists from sets, whose order can change from one run to the next; keeping all
+        names, sorted, makes the display name and the zone-rosse matching the same on every run
+    """
+    if isinstance(value, (list, tuple, set, np.ndarray)):
+        return sorted({str(n) for n in value if isinstance(n, str) and n.strip()})
+    if isinstance(value, str) and value.strip():
+        return [value]
+    return []
+
+
 def export_hexagons(
     scores: pd.DataFrame,
     reasons: List[Dict[str, List[str]]],
@@ -179,7 +199,10 @@ def main_prepare_app():
         danger = edge_danger(street_hex, scores)
         nodes, edges = ox.graph_to_gdfs(graph, fill_edge_geometry=True)
         edges = edges.reset_index()[["u", "v", "key", "length", "name", "geometry"]]
-        edges["name"] = edges["name"].apply(lambda n: n[0] if isinstance(n, list) else n)
+        # every name kept for matching ("|"-separated), the first in alphabetical order shown on the map
+        names = edges["name"].apply(street_names)
+        edges["names"] = names.apply(lambda ns: "|".join(ns) if ns else None)
+        edges["name"] = names.apply(lambda ns: ns[0] if ns else None)
         edges = edges.merge(danger, on=["u", "v", "key"], how="left")
         # note: a few segments at the very edge of the buffer have no scored hexagon; they get the highest danger,
         # so routes avoid leaving the scored area instead of treating unknown streets as safe
