@@ -25,5 +25,5 @@ data/external/ds58_*
 # coverage report
 .coverage
 
-# kept local, not on GitHub
-docs/history.md
+# notes kept local, not on GitHub (figures stay)
+docs/*.md
