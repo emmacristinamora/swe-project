@@ -11,6 +11,9 @@ import time
 from pathlib import Path
 from typing import List, Tuple
 
+# internal
+from src.utils import get_dir, load_config, missing_app_files
+
 
 # === 2. RUNNER UTILS ===
 
@@ -70,7 +73,7 @@ def main_app():
     """
     Main execution block: run the pipeline and/or open the map
     Usage:
-        python main_app.py              open the map (uses the files in data/app/; builds them first if missing)
+        python main_app.py              open the map (uses data/app/<city>/; builds it first if a file is missing)
         python main_app.py --all        run all 7 steps, then open the map
         python main_app.py --from 05    run steps 05-07 (e.g. after changing the weights), then open the map
         python main_app.py --all --no-map
@@ -88,8 +91,13 @@ def main_app():
     # print each line at once, so the progress lines and the steps' own output appear in order
     sys.stdout.reconfigure(line_buffering=True)
 
-    # pick the steps to run
-    app_ready = (ROOT / "data" / "app").is_dir() and any((ROOT / "data" / "app").glob("*/meta.json"))
+    # pick the steps to run: the map is ready when the configured city has all its map files
+    try:
+        app_dir = get_dir(load_config(), "app", per_city=True)
+    except Exception as e:
+        print(f"-> ERROR: could not read config/config.yaml: {e}")
+        sys.exit(1)
+    missing = missing_app_files(app_dir)
     if args.all:
         steps = STEPS
     elif args.start:
@@ -97,8 +105,8 @@ def main_app():
         if not steps:
             print(f"-> ERROR: no step {args.start}; steps go from 01 to 07")
             sys.exit(1)
-    elif not app_ready:
-        print("-> No map files found in data/app/: running the whole pipeline first")
+    elif missing:
+        print(f"-> Map files missing in {app_dir.relative_to(ROOT)} ({', '.join(missing)}): running the whole pipeline first")
         steps = STEPS
     else:
         steps = []

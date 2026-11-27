@@ -109,6 +109,21 @@ def require_file(
     return Path(path)
 
 
+def missing_app_files(
+    app_dir: Path,
+    names: Tuple[str, ...] = ("meta.json", "hexagons.geojson", "city.geojson", "edges.parquet", "nodes.parquet")
+    ) -> List[str]:
+    """
+    Lists the map files step 06 should have written for a city but that are missing
+    Args:
+        app_dir (Path): data/app/<city>/
+        names (Tuple[str, ...]): Files the map server needs
+    Returns:
+        List[str]: Missing file names (empty when the map can start)
+    """
+    return [n for n in names if not (Path(app_dir) / n).is_file()]
+
+
 def setup_osmnx(
     config: Dict[str, Any]
     ) -> None:

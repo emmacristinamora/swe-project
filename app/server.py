@@ -14,7 +14,7 @@ from werkzeug.exceptions import HTTPException
 
 # internal
 from src.router import load_network, plan_routes
-from src.utils import get_dir, load_config, setup_osmnx
+from src.utils import get_dir, load_config, missing_app_files, setup_osmnx
 
 
 # === 2. APP UTILS ===
@@ -54,8 +54,9 @@ def create_app(
     config = config or load_config()
     setup_osmnx(config)
     app_dir = get_dir(config, "app", per_city=True)
-    if not (app_dir / "meta.json").is_file():
-        raise FileNotFoundError(f"No app files in {app_dir}: run python -m src.06_prepare_app first")
+    missing = missing_app_files(app_dir)
+    if missing:
+        raise FileNotFoundError(f"Missing {', '.join(missing)} in {app_dir}: run python -m src.06_prepare_app first")
     static_dir = Path(__file__).resolve().parent / "static"
     net = load_network(app_dir)
     city_name = config["project"]["city_name"]
