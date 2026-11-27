@@ -17,6 +17,8 @@
     }
     return RAMP[RAMP.length - 1][1];
   };
+  // street names come from OpenStreetMap: always shown as text, never as HTML
+  const escapeHtml = t => String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const pill = s => `<span class="score-pill" style="background:${scoreColour(s)};color:${s > 30 ? "#202124" : "#fff"}">${s}</span>`;
 
   // === 2. MAP ===
@@ -71,7 +73,7 @@
   // === 3. HOVER CARD ===
   function showTooltip(e) {
     const f = e.features[0].properties, tip = $("tooltip");
-    const list = (text, cls) => text ? text.split(", ").map(t => `<li class="${cls}">${t}</li>`).join("") : "";
+    const list = (text, cls) => text ? text.split(", ").map(t => `<li class="${cls}">${escapeHtml(t)}</li>`).join("") : "";
     tip.innerHTML = `<div class="t-score">${pill(f.score)} Safer than ${f.score}% of the city's walkable areas</div>
       <ul>${list(f.up, "up")}${list(f.down, "down")}</ul>`;
     tip.hidden = false;
@@ -89,12 +91,39 @@
     if (route && state.start && state.end) fetchRoutes(true);
   }
 
+  function clearRoutes() {
+    latest++;  // a route request still on its way must not draw any more
+    state.result = null;
+    drawRoutes();
+    $("routes").innerHTML = "";
+  }
+
+  function clearPoint(which) {
+    // the text no longer describes the old point: forget it, so no route is drawn from a place the field no longer shows
+    if (!state[which]) return;
+    state[which] = null;
+    (which === "start" ? startMarker : endMarker).remove();
+    clearRoutes();
+    status("");
+  }
+
+  const geoTicket = { start: 0, end: 0 };
   async function geocode(which) {
-    const q = $(which === "start" ? "from" : "to").value.trim();
+    const field = $(which === "start" ? "from" : "to");
+    const q = field.value.trim();
     if (!q || q.startsWith("Dropped pin")) return;
+    const ticket = ++geoTicket[which];
     status("Searching…");
-    const res = await fetch(`/api/geocode?q=${encodeURIComponent(q)}`);
-    const data = await res.json();
+    let res, data;
+    try {
+      res = await fetch(`/api/geocode?q=${encodeURIComponent(q)}`);
+      data = await res.json();
+    } catch (err) {
+      if (ticket === geoTicket[which]) status("Could not reach the server to search. Check that it is running and try again.", true);
+      return;
+    }
+    // only the newest search of this field counts, and only if the field still shows what was searched
+    if (ticket !== geoTicket[which] || field.value.trim() !== q) return;
     if (!res.ok) return status(data.error, true);
     status("");
     setPoint(which, data.lat, data.lon, data.label);
@@ -112,6 +141,12 @@
   for (const [id, which] of FIELDS) {
     $(id).addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); geocodeAll(); } });
     $(id).addEventListener("change", () => { if (isNew(which)) geocode(which); });
+    // typing or clearing the field drops the old point at once (it is set again when the new text is found)
+    $(id).addEventListener("input", () => {
+      geoTicket[which]++;
+      if ($("status").textContent === "Searching…") status("");
+      if (state[which] && $(id).value.trim() !== state[which].label) clearPoint(which);
+    });
   }
   $("swap").addEventListener("click", () => {
     [state.start, state.end] = [state.end, state.start];
@@ -120,6 +155,8 @@
     if (state.end) endMarker.setLngLat([state.end.lon, state.end.lat]).addTo(map); else endMarker.remove();
     if (state.start && state.end) fetchRoutes(false);
   });
+  // the example route is in Milan: hide the button when the map shows another city
+  if (!/milan/i.test(meta.city_name)) $("example").hidden = true;
   $("example").addEventListener("click", () => {
     // set both points first, then ask for one route (otherwise the start would be routed to the old destination)
     setPoint("start", 45.4642, 9.1900, "Duomo di Milano", false);
@@ -143,11 +180,19 @@
     status("Finding routes…");
     const url = `/api/route?from=${state.start.lat},${state.start.lon}&to=${state.end.lat},${state.end.lon}&lambda=${lam}`;
     const ticket = ++latest;
-    const res = await fetch(url);
-    const data = await res.json();
+    let res, data;
+    try {
+      res = await fetch(url);
+      data = await res.json();
+    } catch (err) {
+      // server stopped or answer unreadable: drop the old routes, which no longer match the settings
+      if (ticket !== latest) return;
+      clearRoutes();
+      return status("Could not reach the server to find routes. Check that it is running and try again.", true);
+    }
     // only the newest request may draw: an older answer arriving late must not overwrite it
     if (ticket !== latest) return;
-    if (!res.ok) { state.result = null; drawRoutes(); $("routes").innerHTML = ""; return status(data.error, true); }
+    if (!res.ok) { clearRoutes(); return status(data.error, true); }
     status("");
     state.result = data;
     state.selected = data.same_route || lam === 0 ? "shortest" : "safest";
@@ -173,9 +218,12 @@
   function card(kind, route, r) {
     const isSafe = kind === "safest";
     const km = route.metres >= 1000 ? (route.metres / 1000).toFixed(1) + " km" : route.metres + " m";
-    const name = r.same_route ? `Shortest and safest <span class="tag-night">${MOON}Night safety</span>`
+    // with the add-on off (lambda 0) only distance counts, so the route is just the shortest; with it on and no
+    // better trade-off found, the shortest route is also the best balance of minutes and night safety
+    const name = r.lambda === 0 ? "Shortest"
+      : r.same_route ? `Shortest, no safer detour <span class="tag-night">${MOON}Night safety</span>`
       : isSafe ? `Safer at night <span class="tag-night">${MOON}+${r.extra_minutes} min</span>` : "Shortest";
-    const worst = route.worst ? `Lowest stretch ${pill(route.worst.score)} ${route.worst.name || "an unnamed path"}` : "";
+    const worst = route.worst ? `Lowest stretch ${pill(route.worst.score)} ${escapeHtml(route.worst.name || "an unnamed path")}` : "";
     return `<button class="route ${state.selected === kind ? "selected" : ""}" data-kind="${kind}">
       <span class="ico">${WALK}</span>
       <span class="main"><span class="name">${name}</span>
