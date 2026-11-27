@@ -63,6 +63,60 @@ def to_local_xy(
     return np.column_stack([x, y])
 
 
+def add_segment(
+    graph: nx.Graph,
+    u: Any,
+    v: Any,
+    segment: Dict[str, Any]
+    ) -> None:
+    """
+    Adds one street segment between two intersections, keeping any segment already there
+    Args:
+        graph (nx.Graph): Routing graph
+        u (Any): One intersection
+        v (Any): The other intersection
+        segment (Dict[str, Any]): length, danger, name, coords, start
+    Logic:
+        Two segments can join the same intersections (a street and a footway side by side). Both are kept as
+        options on one edge, because the shorter one is not always the cheaper one once danger counts
+    """
+    if graph.has_edge(u, v):
+        graph[u][v]["options"].append(segment)
+        graph[u][v]["length"] = min(graph[u][v]["length"], segment["length"])
+    else:
+        graph.add_edge(u, v, options=[segment], length=segment["length"])
+
+
+def segment_cost(
+    segment: Dict[str, Any],
+    lam: float
+    ) -> float:
+    """
+    Cost of walking one segment: length x (1 + lambda x danger)
+    Args:
+        segment (Dict[str, Any]): Segment with length and danger
+        lam (float): How much danger counts (0 = plain length)
+    Returns:
+        float: Cost in "safety-weighted metres"
+    """
+    return segment["length"] * (1 + lam * segment["danger"])
+
+
+def best_segment(
+    edge: Dict[str, Any],
+    lam: float
+    ) -> Dict[str, Any]:
+    """
+    Picks the segment a walker would take between two intersections for a given lambda
+    Args:
+        edge (Dict[str, Any]): Edge data with its options
+        lam (float): How much danger counts
+    Returns:
+        Dict[str, Any]: The cheapest segment (on a tie, the less dangerous one)
+    """
+    return min(edge["options"], key=lambda seg: (segment_cost(seg, lam), seg["danger"]))
+
+
 def load_network(
     app_dir: Path
     ) -> WalkNetwork:
@@ -73,8 +127,8 @@ def load_network(
     Returns:
         WalkNetwork: Graph with length, danger, name and shape on every segment
     Logic:
-        Each street segment becomes one edge; when two segments join the same intersections (a street and a
-        footway side by side), the shorter one is kept, since a walker would take it
+        Each pair of intersections becomes one edge; when several segments join them (a street and a footway
+        side by side), all are kept and each search takes the cheapest one for its lambda
     """
     print("-> Loading walking network for routing...")
     meta = json.loads((Path(app_dir) / "meta.json").read_text(encoding="utf-8"))
@@ -84,22 +138,20 @@ def load_network(
     position = dict(zip(nodes["node"], zip(nodes["lon"], nodes["lat"])))
     graph = nx.Graph()
     for u, v, length, danger, name, geom in zip(edges["u"], edges["v"], edges["length"], edges["danger"], edges["name"], edges.geometry):
-        if graph.has_edge(u, v) and graph[u][v]["length"] <= length:
-            continue
         coords = [(round(x, 6), round(y, 6)) for x, y in geom.coords]
         # the stored shape can run from v to u (osmnx keeps one direction per street), so the start is
         # whichever intersection the shape's first point is closest to
         first = coords[0]
         d_u = (position[u][0] - first[0]) ** 2 + (position[u][1] - first[1]) ** 2
         d_v = (position[v][0] - first[0]) ** 2 + (position[v][1] - first[1]) ** 2
-        graph.add_edge(u, v, length=float(length), danger=float(danger), name=name if isinstance(name, str) else None,
-                       coords=coords, start=u if d_u <= d_v else v)
+        add_segment(graph, u, v, {"length": float(length), "danger": float(danger), "name": name if isinstance(name, str) else None,
+                                  "coords": coords, "start": u if d_u <= d_v else v})
 
     origin = (meta["centre"]["lat"], meta["centre"]["lon"])
     node_ids = nodes["node"].to_numpy()
     xy = to_local_xy(nodes["lat"].to_numpy(), nodes["lon"].to_numpy(), origin)
     lonlat = nodes[["lon", "lat"]].to_numpy()
-    print(f"-> Routing graph: {graph.number_of_nodes():,} intersections, {graph.number_of_edges():,} segments")
+    print(f"-> Routing graph: {graph.number_of_nodes():,} intersections, {len(edges):,} segments")
     return WalkNetwork(graph, node_ids, xy, lonlat, origin, float(meta.get("walk_speed_m_per_min", 83.3)))
 
 
@@ -132,6 +184,7 @@ def snap(
 def path_summary(
     net: WalkNetwork,
     path: List[Any],
+    lam: float = 0.0,
     min_stretch_m: float = 30.0
     ) -> Dict[str, Any]:
     """
@@ -139,6 +192,7 @@ def path_summary(
     Args:
         net (WalkNetwork): Loaded network
         path (List[Any]): Intersection ids from A to B
+        lam (float): Lambda the path was found with (picks the same segment the search used)
         min_stretch_m (float): Shortest segment that can count as the worst stretch (ignores tiny crossings)
     Returns:
         Dict[str, Any]: coords, metres, minutes, avg_score, worst {score, name, coords}
@@ -148,7 +202,7 @@ def path_summary(
     coords, metres, weighted = [], 0.0, 0.0
     worst = None
     for a, b in zip(path[:-1], path[1:]):
-        edge = net.graph[a][b]
+        edge = best_segment(net.graph[a][b], lam)
         piece = edge["coords"] if edge["start"] == a else edge["coords"][::-1]
         coords.extend(piece if not coords else piece[1:])
         metres += edge["length"]
@@ -196,15 +250,15 @@ def plan_routes(
 
     try:
         _, short_path = nx.bidirectional_dijkstra(net.graph, a, b, weight="length")
-        _, safe_path = nx.bidirectional_dijkstra(net.graph, a, b, weight=lambda u, v, d: d["length"] * (1 + lam * d["danger"]))
+        _, safe_path = nx.bidirectional_dijkstra(net.graph, a, b, weight=lambda u, v, d: segment_cost(best_segment(d, lam), lam))
     except nx.NetworkXNoPath:
         raise ValueError("No walking route connects these two points")
 
-    shortest, safest = path_summary(net, short_path), path_summary(net, safe_path)
+    shortest, safest = path_summary(net, short_path, 0.0), path_summary(net, safe_path, lam)
     return {
         "lambda": lam,
         "shortest": shortest,
         "safest": safest,
-        "same_route": short_path == safe_path,
+        "same_route": shortest["coords"] == safest["coords"],
         "extra_minutes": round(safest["minutes"] - shortest["minutes"], 1)
     }
